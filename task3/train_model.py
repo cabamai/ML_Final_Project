@@ -156,7 +156,14 @@ def evaluate_models(X_train, y_train, X_dev, y_dev, feature_groups, models):
             model = clone(model_template)
             model.fit(Xtr, y_train)
             probabilities = model.predict_proba(Xdv)[:, 1]
-            predictions = (probabilities >= 0.5).astype(int)
+            best_threshold = max(
+                (
+                    (threshold, f1_score(y_dev, probabilities >= threshold))
+                    for threshold in THRESHOLDS
+                ),
+                key=lambda score: score[1],
+            )[0]
+            predictions = (probabilities >= best_threshold).astype(int)
 
             result = {
                 "Features": group_name,
@@ -164,11 +171,11 @@ def evaluate_models(X_train, y_train, X_dev, y_dev, feature_groups, models):
                 "CV AUC": np.mean(cv_auc),
                 "Dev AUC": roc_auc_score(y_dev, probabilities),
                 "Dev PR-AUC": average_precision_score(y_dev, probabilities),
+                "Dev F1": f1_score(y_dev, predictions, zero_division=0),
                 "Precision": precision_score(
                     y_dev, predictions, zero_division=0
                 ),
                 "Recall": recall_score(y_dev, predictions, zero_division=0),
-                "F1": f1_score(y_dev, predictions, zero_division=0),
             }
             results.append(result)
             print(
@@ -176,10 +183,11 @@ def evaluate_models(X_train, y_train, X_dev, y_dev, feature_groups, models):
                 f"CV AUC={result['CV AUC']:.4f} "
                 f"Dev AUC={result['Dev AUC']:.4f} "
                 f"PR-AUC={result['Dev PR-AUC']:.4f} "
-                f"F1={result['F1']:.4f}"
+                f"F1={result['Dev F1']:.4f} "
+                f"(threshold={best_threshold:.2f})"
             )
 
-    return pd.DataFrame(results).sort_values("Dev AUC", ascending=False)
+    return pd.DataFrame(results).sort_values("Dev F1", ascending=False)
 
 
 def save_best_model(results, feature_groups, models, X_train, y_train, X_dev, y_dev):
@@ -205,13 +213,15 @@ def save_best_model(results, feature_groups, models, X_train, y_train, X_dev, y_
             "feature_indices": feature_indices,
             "threshold": best_threshold,
             "dev_auc": best_result["Dev AUC"],
+            "dev_f1": best_result["Dev F1"],
             "random_seed": SEED,
         },
         output_path,
     )
     print(
         f"Saved best model ({best_result['Model']}, "
-        f"{best_result['Features']}; Dev AUC={best_result['Dev AUC']:.4f}) "
+        f"{best_result['Features']}; Dev F1={best_result['Dev F1']:.4f}, "
+        f"Dev AUC={best_result['Dev AUC']:.4f}, threshold={best_threshold:.2f}) "
         f"to {output_path.name}"
     )
 
