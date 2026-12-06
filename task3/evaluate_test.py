@@ -31,6 +31,12 @@ def parse_args():
         default=DEFAULT_MODEL,
         help=f"Saved model artifact (default: {DEFAULT_MODEL})",
     )
+    parser.add_argument(
+        "--features",
+        type=Path,
+        default=DEFAULT_FEATURES,
+        help=f"Test feature file (default: {DEFAULT_FEATURES})",
+    )
 
     parser.add_argument(
         "--targets",
